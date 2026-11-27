@@ -1,0 +1,14 @@
+openapi: 3.0.3
+info:
+  title: Flight Ticket Sandbox API
+  version: 0.1.0
+  description: Situs latihan QA, bukan tiket asli. Kerangka; dilengkapi di Fase 7.
+servers:
+  - url: /api/v1
+paths:
+  /health:
+    get:
+      summary: Cek koneksi database
+      responses:
+        '200': { description: ok }
+        '503': { description: database tidak terjangkau }
