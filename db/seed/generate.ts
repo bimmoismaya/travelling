@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { localToUtc } from '../../src/lib/domain/time';
 import airportData from './airports.json';
 import airlineData from './airlines.json';
 import routeData from './routes.json';
@@ -14,6 +15,7 @@ export const FX: [string, number, number][] = [
   ['GBP', 0.79, 2],
 ];
 
+export { localToUtc };
 export const WINDOW_DAYS = 30;
 
 function mulberry32(seed: number) {
@@ -33,28 +35,6 @@ export function uuidOf(seed: number, kind: string, key: string): string {
   h[16] = '89ab'[parseInt(h[16], 16) % 4];
   const s = h.join('');
   return `${s.slice(0, 8)}-${s.slice(8, 12)}-${s.slice(12, 16)}-${s.slice(16, 20)}-${s.slice(20, 32)}`;
-}
-
-const fmtCache = new Map<string, Intl.DateTimeFormat>();
-function tzOffsetMs(ts: number, tz: string): number {
-  let f = fmtCache.get(tz);
-  if (!f) {
-    f = new Intl.DateTimeFormat('en-US', {
-      timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric',
-      hour: 'numeric', minute: 'numeric', second: 'numeric',
-    });
-    fmtCache.set(tz, f);
-  }
-  const p = Object.fromEntries(f.formatToParts(new Date(ts)).map((x) => [x.type, +x.value]));
-  return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) - Math.floor(ts / 1000) * 1000 - (ts % 1000);
-}
-
-/** Jam dinding lokal (tanggal + menit sejak tengah malam) di zona tz menjadi epoch UTC (ms). */
-export function localToUtc(dateMs: number, minutes: number, tz: string): number {
-  const guess = dateMs + minutes * 60_000;
-  let utc = guess - tzOffsetMs(guess, tz);
-  utc = guess - tzOffsetMs(utc, tz);
-  return utc;
 }
 
 export function distanceKm(a: [number, number], b: [number, number]): number {

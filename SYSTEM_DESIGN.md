@@ -7,7 +7,7 @@ Desain sistem rinci Flight Ticket Sandbox. Melanjutkan [ARCHITECTURE.md](ARCHITE
 | Item | Nilai |
 |---|---|
 | Pengguna | 1 orang per instance (satu penguji) |
-| Beban | maksimal ~10 request per detik (otomasi tes), pencarian dominan |
+| Beban | satu penguji; otomasi tes berupa puluhan permintaan paralel, pencarian dominan. Pembatas laju pencarian 60/menit per IP berlaku untuk klien HTTP, tes domain memanggil fungsi langsung |
 | Data referensi | ~300 bandara, ~28 hub, ~40 maskapai, ~54.000 baris penerbangan (30 hari), 8 kurs |
 | Data transaksi | ratusan sampai beberapa ribu pesanan |
 | Pool koneksi | minimal 10 koneksi `pg` (tes konkurensi memerlukan koneksi paralel sungguhan) |
@@ -26,7 +26,7 @@ Satu proses aplikasi dan satu PostgreSQL cukup. Tidak ada cache, replika, atau a
 
 ## 3. Seed dan jaringan rute
 
-Tujuan: data realistis, deterministik, dan dapat dipandu (penguji tahu rute mana yang ada). Angka mengikuti PRD bagian 10.
+Tujuan: data realistis, deterministik, dan dapat dipandu (penguji tahu rute mana yang ada). Angka mengikuti PRD bagian 10. Tabel `airlines` tidak punya kolom negara: pemilihan maskapai menurut negara bandara hanya terjadi di generator seed (`db/seed`), tidak dapat dilakukan di kueri.
 
 **Sumber data** (`db/seed`): `airports.json` (~300), `airlines.json` (~40), `routes.json` (~150 pasangan, format `{ "a": "CGK", "b": "SIN" }`), `fx.json` (8 mata uang), `generate.ts`.
 
@@ -202,7 +202,7 @@ Tanggal acuan harga:
    ```
    fare = floor( (base_price * dayBp * typeBp + 50_000_000) / 100_000_000 )   // setengah ke atas, per sen
    ```
-   `dayBp` = faktor hari dalam basis poin dari 10.000: selisih hari (tanggal keberangkatan segmen menurut zona bandara asal dikurangi tanggal acuan) >= 60: 9000; 30-59: 10000; 14-29: 11000; 7-13: 12500; < 7: 15000. `typeBp`: dewasa 10000, anak 7500, bayi 1000. Bila `drift` aktif, `base_price` dikalikan `(100 + p) / 100` dengan pembulatan setengah ke atas sebelum langkah ini (bagian 6.3).
+   `dayBp` = faktor hari dalam basis poin dari 10.000: selisih hari (tanggal keberangkatan segmen menurut zona bandara asal dikurangi tanggal acuan) >= 60: 9000; 30-59: 10000; 14-29: 11000; 7-13: 12500; < 7: 15000. `typeBp`: dewasa 10000, anak 7500, bayi 1000. Drift chaos tidak mengubah rumus ini: ia hanya mengalikan total akhir saat pembuatan pesanan (bagian 6.3).
 2. **Subtotal tarif** = jumlah `fare` untuk semua penumpang pada semua segmen.
 3. **Pajak** = `floor((subtotal * 10 + 50) / 100)`, dihitung **satu kali** dari subtotal seluruh pesanan, bukan per segmen.
 4. **Biaya layanan** = `300 * (dewasa + anak) * jumlah_segmen`. Bayi tidak dikenai biaya layanan. Itinerary transit membayar lebih banyak karena segmennya lebih banyak. Bug `transit_fee_once` memakai jumlah segmen = 1.
@@ -214,7 +214,7 @@ Tanggal acuan harga:
    minor = round_half_up( usd_cents * rate * 10^dec / 100 )
          = floor( (2 * usd_cents * rate_int * 10^dec + 100 * 10^8) / (2 * 100 * 10^8) )
    ```
-   dengan `rate_int = rate * 10^8` (integer, `numeric(18,8)`). Desimal satuan terkecil `dec`: IDR 0, JPY 0, lainnya 2 (`fx_rates.minor_units`). `total_amount` = konversi `T0`. Kurs dikunci di pesanan. Bug `jpy_rounding` memakai `dec = 2` untuk JPY sehingga nilai berdesimal dan tidak sama dengan satuan terkecil mata uang.
+   dengan `rate_int = rate * 10^8` (integer, `numeric(18,8)`). Desimal satuan terkecil `dec`: IDR 0, JPY 0, lainnya 2 (`fx_rates.minor_units`). `total_amount` = konversi `T0`. Kurs dikunci di pesanan. Bug `jpy_rounding` memotong ke bawah (tanpa pembulatan setengah ke atas) untuk mata uang tanpa desimal, sehingga JPY bisa kurang 1 dari nilai yang benar.
 9. **Biaya metode pembayaran** (dihitung saat bayar atau saat daftar opsi, dari `T0`):
 
    | Metode | Biaya (USD sen) |
@@ -317,11 +317,11 @@ Jumlah baris 9085 + Pembulatan (-1) = 9084 = total.
 
 ### 6.1 Quote (`POST /flights/quote`)
 Publik. Masukan: `itineraries` (satu atau dua daftar id penerbangan terurut: pergi, opsional pulang), jumlah penumpang, kabin, mata uang. Server:
-1. Memuat penerbangan dengan satu kueri, menolak id yang tidak ada (`VALIDATION_FAILED`).
+1. Memuat penerbangan dengan satu kueri, menolak id yang tidak ada (`NOT_FOUND`, 404).
 2. Memeriksa ulang aturan itinerary FR-S12 (rantai bandara, jendela transit 60-480 menit, kabin sama, tanpa bandara berulang, durasi total <= 36 jam), keberangkatan > `clock.now()`, dan pada round-trip jeda 2 jam. Pemeriksaan sama dengan pencarian (satu fungsi domain `validateItinerary`).
 3. Menghitung `computeQuote` dan mengembalikan rincian baris (dengan Pembulatan), `total_amount`, `fx_rate`, dan harga USD.
 
-Quote tidak menahan kursi dan tidak mengubah database. Keputusan kursi cukup baru terjadi saat pesanan dibuat.
+Quote tidak menahan kursi dan tidak mengubah database. Quote memeriksa sisa kursi (`SOLD_OUT` bila kurang, sama dengan API); penahanan kursi baru terjadi saat pesanan dibuat. Di `POST /bookings`, `quoted_total.currency` harus sama dengan `currency` (`VALIDATION_FAILED`, `details.reason` = `currency_mismatch`).
 
 ### 6.2 Pembuatan pesanan (`POST /bookings`)
 Pertama sapuan hold (8.7, transaksi sendiri). Lalu satu transaksi `withTx`:
@@ -342,7 +342,7 @@ Pertama sapuan hold (8.7, transaksi sendiri). Lalu satu transaksi `withTx`:
 **PNR:** 6 karakter dari alfabet tanpa karakter membingungkan (tanpa `0`, `O`, `1`, `I`). Tabrakan ditangani oleh batasan unik dan diulang beberapa kali.
 
 ### 6.3 Drift chaos
-Bila `price_drift_pct` = p > 0: server menghitung dua quote, **normal** dan **drift** (`base_price` setiap segmen dikalikan `(100 + p)/100`, dibulatkan setengah ke atas, lalu seluruh `computeQuote` dijalankan, jadi rincian tetap konsisten). Aturan:
+Bila `price_drift_pct` = p != 0 dan `QA_MODE` aktif: hanya `POST /bookings` yang menghitung total drift = `round(total normal x (1 + p/100))`, dibulatkan setengah ke atas pada total akhir (mis. 253645 x 1,03 = 261254). `POST /flights/quote` selalu memakai harga normal. `price_breakdown` pesanan tetap harga normal (rincian tidak memuat baris selisih). Aturan:
 - `quoted_total` sama dengan total normal: tolak `PRICE_CHANGED` dengan total drift sebagai total baru.
 - `quoted_total` sama dengan total drift: terima dan buat pesanan dengan harga drift.
 - Selain itu: `PRICE_CHANGED` dengan total drift.
@@ -366,7 +366,7 @@ Kunci baris pesanan. Status harus `PENDING`, selain itu `INVALID_STATE`. Hold ha
 ## 7. Pembayaran satu tombol dengan metode
 
 ### 7.1 Opsi pembayaran (`GET /bookings/{id}/payment-options`)
-Pemilik. Untuk pesanan yang ada, server memanggil `computeQuote`-bagian-metode dari `price_breakdown.total_usd` (`T0`) dan `fx_rate` terkunci, lalu mengembalikan untuk tiap metode: kode, nama, biaya tambahan USD, `surcharge_amount`, dan total bayar dalam mata uang pesanan. Tidak mengubah database. Hanya pesanan `PENDING` yang dapat dibayar. Untuk status lain daftar tetap bisa dibaca (informasi) tetapi pembayarannya ditolak `INVALID_STATE`. Perubahan pilihan metode di UI hanya mengubah total yang tampil (FR-U8).
+Pemilik. Untuk pesanan yang ada, server memanggil `computeQuote`-bagian-metode dari `price_breakdown.total_usd` (`T0`) dan `fx_rate` terkunci, lalu mengembalikan untuk tiap metode: kode, nama, biaya tambahan USD, `surcharge_amount`, dan total bayar dalam mata uang pesanan. Tidak mengubah database. Hanya pesanan `PENDING` yang punya opsi bayar. Untuk status lain server menjawab `INVALID_STATE` (409); hold habis menjawab `HOLD_EXPIRED` (410). Perubahan pilihan metode di UI hanya mengubah total yang tampil (FR-U8).
 
 ### 7.2 Bayar (`POST /bookings/{id}/pay`)
 Body: `method` (`platform_balance`, `card`, `bank_transfer`, `ewallet`). Metode di luar daftar: `VALIDATION_FAILED`. Satu transaksi:
@@ -548,7 +548,7 @@ Gagal: **404** `NOT_FOUND` dengan pesan sama untuk id yang tidak ada maupun mili
 Cari `pnr = $1 AND lower(contact_email) = lower($2)`. Cocok: tambah id ke cookie akses dan kembalikan pesanan. Tidak cocok: `NOT_FOUND` dengan pesan generik yang sama untuk PNR tak ada maupun email salah. Dibatasi 10 percobaan per menit per IP.
 
 ### 10.5 Perlindungan permintaan dan pembatas laju
-- Metode yang mengubah data memeriksa `Origin` sama dengan `NEXT_PUBLIC_APP_URL`, tambahan terhadap `SameSite=Lax`.
+- Pemeriksaan `Origin` **tidak diterapkan** (keputusan: `SameSite=Lax` cukup untuk instance lokal). Bila diterapkan kelak: `Origin` kosong diizinkan untuk klien non-browser, selain itu harus sama dengan `NEXT_PUBLIC_APP_URL`, kode 403 `FORBIDDEN`.
 - `JWT_SECRET` wajib. Aplikasi menolak start tanpa itu.
 - Pembatas laju: peta di memori proses, jendela tetap 1 menit, kunci = IP (alamat soket). Batas: login 5, pencarian 60, lookup 10 per menit (FR-A6). Melampaui: `RATE_LIMITED` (429) dengan `Retry-After`. Isi peta dikosongkan saat reset. Ini satu-satunya state di memori proses (diterima untuk sandbox).
 
@@ -713,7 +713,7 @@ Tujuannya permintaan yang benar-benar overlap, bukan berurutan cepat.
 3. **Itinerary langsung tidak dipotong `LIMIT`**, sedangkan 1 dan 2 transit dibatasi 2000 dan 3000 kandidat. Angka ini usulan.
 4. **Urutan pemotongan kandidat** menurut durasi total (shortcut yang dicatat di 4.4).
 5. **Indeks tambahan** `flights (origin_id, cabin, depart_at)` diperlukan untuk `f1` dan `f2` dua transit. Perlu dimasukkan ke DATABASE.md bila belum ada.
-6. **`GET /bookings/{id}/payment-options`** untuk pesanan bukan `PENDING` tetap mengembalikan daftar (informasi) tetapi bayarnya `INVALID_STATE`.
+6. **`GET /bookings/{id}/payment-options`** untuk pesanan bukan `PENDING` menjawab `INVALID_STATE` (sama seperti API 4.7).
 7. **Drift chaos** memakai dua quote (normal dan drift) dan satu kali `PRICE_CHANGED` (6.3).
 8. **`schedule_from` dan `schedule_until`** = `seed_base_date` dan `seed_base_date + 29`.
 9. **Penumpang internasional** dinilai dari negara bandara asal segmen pertama dan bandara tujuan segmen terakhir arah pergi.

@@ -188,7 +188,7 @@ Istilah: **itinerary** = rangkaian 1 sampai 3 penerbangan langsung berurutan (0 
 | FR-R3 | **Nominal refund** = total pesanan terkunci (termasuk biaya platform, **tidak** termasuk biaya metode pembayaran) x persentase, dibulatkan setengah ke atas di satuan terkecil. Biaya metode pembayaran **tidak dikembalikan** |
 | FR-R4 | Status menjadi `REFUND_REQUESTED`. E-ticket tetap tampil dengan penanda |
 | FR-R5 | Admin melihat daftar `REFUND_REQUESTED`, memilih **Setujui** atau **Tolak** (alasan wajib saat menolak). Admin tidak dapat mengubah nominal. Kelayakan tidak dihitung ulang saat persetujuan |
-| FR-R6 | Setuju: `REFUNDED`, **seluruh kursi semua segmen kembali tepat sekali**, `payments.status` jadi `refunded`, nominal di `refund_amount`. Tolak: kembali `TICKETED` dan semua kolom refund pesanan dikosongkan (riwayat status tetap mencatat) |
+| FR-R6 | Setuju: `REFUNDED`, **seluruh kursi semua segmen kembali tepat sekali**, `payments.status` jadi `refunded`, nominal di `refund_amount`. Tolak: kembali `TICKETED`, nominal dan persentase refund dikosongkan, dan alasan penolakan disimpan di `refund_decision_reason` serta ditampilkan ke pembeli sampai ada pengajuan baru (riwayat status tetap mencatat) |
 | FR-R7 | Setiap aksi admin tercatat di `audit_logs` |
 
 ### 7.7 Admin (FR-AD)
@@ -323,7 +323,7 @@ Diaktifkan lewat `BUGS=<id,...>`. Mati secara default. Ditandai `INTENTIONAL-BUG
 | `return_before_depart` | Tanggal pulang sebelum pergi diterima dan aturan jeda 2 jam tidak diperiksa, sehingga daftar pulang menampilkan penerbangan sebelum tiba | Pencarian (S3, S5) | 1 |
 | `sort_price_text` | Sortir harga sebagai teks ("1000" < "200") | Hasil (S7) | 2 |
 | `tz_wrong` | Jam tiba ditampilkan dengan zona waktu asal | Tampilan (S4) | 2 |
-| `jpy_rounding` | Pembulatan JPY salah (desimal tersisa) | Harga (bagian 8) | 2 |
+| `jpy_rounding` | Pembulatan JPY salah (dipotong ke bawah, bukan dibulatkan) | Harga (bagian 8) | 2 |
 | `seat_leak_cancel` | Kursi tidak kembali saat dibatalkan | Kursi (B9) | 2 |
 | `double_pay` | Tidak ada kunci baris saat bayar: klik ganda atau panggilan serentak membuat dua baris `payments` | Pembayaran (P5, X2) | 2 |
 | `layover_min_ignored` | Batas minimal transit 60 menit diabaikan | Transit (S12) | 2 |
@@ -368,6 +368,7 @@ Rincian tugas di [TODO.md](TODO.md). **Fondasi selalu dikerjakan pertama.** Fase
 - Auth: email + password (argon2), sesi JWT di cookie `HttpOnly`, `SameSite=Lax`, masa berlaku 8 jam, diverifikasi dengan jam sistem aplikasi. Payload JWT memuat `session_epoch`.
 - Akses guest: cookie bertanda tangan `booking_access` berisi id pesanan yang boleh diakses (maks 20, berlaku 7 hari). Cookie `guest_id` (uuid acak, **tidak** ditandatangani) untuk menghitung batas `PENDING`. Cookie `locale` untuk bahasa.
 - Cookie dengan `session_epoch` lama: pada endpoint publik diperlakukan sebagai tidak ada (dan dihapus lewat respons). Pada endpoint yang butuh login: 401.
+- `guest_id` (cookie biasa, tidak ditandatangani) **tidak** ikut aturan epoch: reset tidak membatalkannya. `POST /bookings` menerbitkannya bila belum ada (sebelum pesanan dibuat), jadi batas 3 `PENDING` dan FR-X6 berlaku sejak pesanan pertama.
 - i18n: `next-intl` dengan `localePrefix: 'never'` (URL tanpa prefix). OpenAPI: berkas `openapi.yaml` di akar repo, dilayani di `/api/v1/openapi.json`.
 - Jam: semua logika waktu memakai `clock.now()` di aplikasi (jam sistem + `time_offset_minutes`) yang dilewatkan sebagai parameter ke SQL. **Tidak ada** fungsi SQL `app_now()`.
 - Konkurensi: kunci baris pesimistik (`SELECT ... FOR UPDATE`). **Tidak ada** kolom `version`. Kunci advisory lewat satu fungsi pembantu `lockKey(scope, id)` = `hashtextextended(scope || ':' || id, 0)`.
@@ -428,6 +429,8 @@ Bentuk pencarian: satu arah per panggilan. Body memuat `from`, `to`, `date`, `pa
 
 ### 14.5 Variabel lingkungan
 `DATABASE_URL`, `JWT_SECRET`, `QA_MODE`, `SEED`, `SEED_BASE_DATE` (wajib, `YYYY-MM-DD`), `DYNAMIC_PRICING` (default `false`), `BUGS` (default kosong), `NEXT_PUBLIC_APP_URL`.
+
+Tes (Vitest) menimpa `DATABASE_URL` ke database `flight_sandbox_test` (nama database diganti, host dan kredensial tetap) dan memaksa `BUGS` kosong. Playwright memakai database pengembangan dari `.env`.
 
 ### 14.6 Konvensi
 - Uang: integer satuan terkecil + kode mata uang. Waktu: `timestamptz` UTC.
@@ -523,7 +526,7 @@ Judul, area/FR, langkah reproduksi (bernomor), hasil yang diharapkan, hasil aktu
 - Laporan ganda untuk bug yang sama dihitung sekali.
 
 ### 17.5 Materi fasilitator
-Folder `facilitator/` (tidak dibagikan ke penguji): `bugs.md` (kunci jawaban, langkah memicu, lokasi kode, catatan bahwa `expired_payable` hanya terpicu lewat API setelah jam dimajukan karena halaman pesanan menyapu hold), `rubrik.md`, `skenario-lanjutan.md`. Belum dibuat.
+Folder `facilitator/` (tidak dibagikan ke penguji): `bugs.md` (kunci jawaban, langkah memicu, lokasi kode, catatan bahwa `expired_payable` hanya terpicu lewat API setelah jam dimajukan karena halaman pesanan menyapu hold), `rubrik.md`, `skenario-lanjutan.md`. Sudah dibuat. Panduan penguji (L1-L14 dan templat laporan tanpa ID bug) ada di `docs/latihan.md`.
 
 ## 18. Kriteria penerimaan (alur inti)
 Format: Diberikan / Ketika / Maka.
@@ -548,7 +551,7 @@ Format: Diberikan / Ketika / Maka.
 
 **AC-10 Refund 100% dan 50%.** Diberikan pesanan `TICKETED`. Ketika refund diajukan > 24 jam sebelum berangkat. Maka persentase 100%. Ketika diajukan <= 24 jam. Maka 50%. Ketika setelah berangkat. Maka `REFUND_NOT_ALLOWED`.
 
-**AC-11 Keputusan refund.** Diberikan `REFUND_REQUESTED`. Ketika admin setuju. Maka `REFUNDED`, kursi semua segmen kembali sekali, payment `refunded` dengan nominal tersimpan. Ketika admin tolak dengan alasan. Maka `TICKETED` lagi dan kolom refund pesanan kosong.
+**AC-11 Keputusan refund.** Diberikan `REFUND_REQUESTED`. Ketika admin setuju. Maka `REFUNDED`, kursi semua segmen kembali sekali, payment `refunded` dengan nominal tersimpan. Ketika admin tolak dengan alasan. Maka `TICKETED` lagi, nominal dan persentase refund kosong, dan pembeli melihat alasan penolakan.
 
 **AC-12 Otorisasi.** Diberikan pesanan milik pengguna A. Ketika pengguna B atau tanpa cookie akses meminta `/bookings/{id}`. Maka 404 tanpa membocorkan data. Diberikan non-admin. Ketika memanggil `/admin/*`. Maka 403.
 
@@ -597,17 +600,17 @@ Ringkasan penyelesaian 30 temuan. Dokumen turunan harus mengikuti tabel ini.
 | 14 | `return_before_depart` tak teramati | Efek bug didefinisikan di bagian 11 |
 | 15 | Prefix `[locale]` | `localePrefix: 'never'` |
 | 16 | Kedaluwarsa sesi dan jam QA | Verifikasi `exp` memakai `clock.now()` |
-| 17 | Perintah menjalankan | `npm run dev` menjalankan migrasi dan seed otomatis bila kosong |
+| 17 | Perintah menjalankan | `npm run dev` menjalankan migrasi dan seed otomatis bila kosong (kosong = belum ada baris `flights`; tanggal acuan = hari itu) |
 | 18 | Arti "seed" pada reset | Reset tidak membangkitkan ulang data referensi. `/qa/seed` yang melakukannya (didahului reset) |
 | 19 | `guest_id` ditandatangani atau tidak | Tidak ditandatangani |
 | 20 | Penanda akun seed | `users.is_seed` |
 | 21 | Nama kolom komposisi | `adult_count`, `child_count`, `infant_count` |
 | 22 | Nomor tiket | Sequence `ticket_number_seq` |
-| 23 | Cache memori | Tidak ada. Pembatas laju satu-satunya. `schedule_from/until` dihitung dari data |
+| 23 | Cache memori | Tidak ada. Pembatas laju satu-satunya. `schedule_from/until` dihitung dari `qa_settings.seed_base_date` dan +29 hari |
 | 24 | Contoh API tidak konsisten | Dikoreksi. Jendela = 30 tanggal (`SEED_BASE_DATE` sampai +29) |
 | 25 | 403 vs 404 | Pesanan milik orang lain: 404 (FR-A8) |
 | 26 | Penamaan | `isBugActive(id)`, `session_epoch`, `openapi.yaml` dilayani di `/api/v1/openapi.json` |
-| 27 | Kasus kecil API | `EMAIL_TAKEN` (409). `page_size` maks 100. Menit majukan jam 1-10080. Kolom refund dikosongkan saat ditolak |
+| 27 | Kasus kecil API | `EMAIL_TAKEN` (409). `page_size` maks 100. Menit majukan jam 1-10080. Nominal dan persentase refund dikosongkan saat ditolak, alasan tolak disimpan di `refund_decision_reason` dan tampil ke pembeli |
 | 28 | Batas laju tanpa dasar | Ditetapkan di FR-A6 |
 | 29 | Kunci advisory | Satu fungsi `lockKey(scope, id)` (14.1) |
 | 30 | Hal kecil | DB tes dibuat oleh skrip init compose. Tidak ada bug SQL injection dan kueri selalu berparameter. Urutan fase dibuat monoton (bagian 13). Cookie `locale` terdaftar |

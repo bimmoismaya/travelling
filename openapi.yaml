@@ -1,14 +1,240 @@
 openapi: 3.0.3
 info:
   title: Flight Ticket Sandbox API
-  version: 0.1.0
-  description: Situs latihan QA, bukan tiket asli. Kerangka; dilengkapi di Fase 7.
+  version: 1.0.0
+  description: >
+    Situs latihan QA, bukan tiket asli. Uang: integer satuan terkecil + kode mata uang. Waktu: UTC.
+    Error selalu `{ code, message, details, request_id }`. Pesanan milik orang lain dijawab 404.
+    Ringkasan lengkap kontrak ada di API.md.
 servers:
   - url: /api/v1
+tags:
+  - { name: public }
+  - { name: booking }
+  - { name: account }
+  - { name: admin }
+  - { name: qa, description: Hanya aktif bila QA_MODE=true (selain itu 404) }
 paths:
   /health:
     get:
-      summary: Cek koneksi database
+      tags: [public]
+      summary: Cek koneksi database (tanpa chaos)
       responses:
         '200': { description: ok }
         '503': { description: database tidak terjangkau }
+  /airports:
+    get:
+      tags: [public]
+      summary: Autocomplete bandara (q minimal 2 karakter, maks 10 hasil)
+      parameters: [{ name: q, in: query, required: true, schema: { type: string, minLength: 2 } }]
+      responses: { '200': { description: daftar bandara }, '400': { $ref: '#/components/responses/Error' } }
+  /flights/search:
+    post:
+      tags: [public]
+      summary: Cari itinerary satu arah (langsung dan transit sampai 2 persinggahan)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Search' } } } }
+      responses: { '200': { description: itinerary dan jendela jadwal }, '400': { $ref: '#/components/responses/Error' }, '429': { $ref: '#/components/responses/Error' } }
+  /flights/quote:
+    post:
+      tags: [public]
+      summary: Ringkasan harga dari id penerbangan (harga tidak diterima dari klien)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/Quote' } } } }
+      responses: { '200': { description: rincian harga dan total }, '400': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /bookings:
+    post:
+      tags: [booking]
+      summary: Buat pesanan PENDING (hold 15 menit, 1-6 segmen, semua atau tidak sama sekali)
+      requestBody: { required: true, content: { application/json: { schema: { $ref: '#/components/schemas/CreateBooking' } } } }
+      responses:
+        '201': { description: pesanan dibuat, cookie booking_access dan guest_id diberikan untuk guest }
+        '409': { description: 'PRICE_CHANGED, SOLD_OUT, atau TOO_MANY_PENDING', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '400': { $ref: '#/components/responses/Error' }
+  /bookings/lookup:
+    post:
+      tags: [booking]
+      summary: Akses pesanan guest lewat PNR + email kontak (10/menit per IP)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [pnr, email], properties: { pnr: { type: string, minLength: 6, maxLength: 6 }, email: { type: string, format: email } } } } } }
+      responses: { '200': { description: pesanan, cookie booking_access diberikan }, '404': { $ref: '#/components/responses/Error' }, '429': { $ref: '#/components/responses/Error' } }
+  /bookings/{id}:
+    get:
+      tags: [booking]
+      summary: Lihat pesanan (pemilik). Hold habis dikedaluwarsakan malas, tetap 200
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: pesanan }, '404': { $ref: '#/components/responses/Error' } }
+  /bookings/{id}/passengers:
+    put:
+      tags: [booking]
+      summary: Isi penumpang dan kontak
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [contact, passengers], properties: { contact: { type: object }, passengers: { type: array, items: { type: object } } } } } } }
+      responses: { '200': { description: pesanan }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '410': { $ref: '#/components/responses/Error' } }
+  /bookings/{id}/payment-options:
+    get:
+      tags: [booking]
+      summary: Metode bayar, biaya tambahan, dan total bayar tiap metode
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: opsi pembayaran }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' }, '410': { $ref: '#/components/responses/Error' } }
+  /bookings/{id}/pay:
+    post:
+      tags: [booking]
+      summary: Bayar sekarang (satu tombol, lunas). Bayar ulang pada TICKETED menjawab 200 dengan pembayaran yang ada
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [method], properties: { method: { type: string, enum: [platform_balance, card, ewallet, bank_transfer] } } } } } }
+      responses: { '200': { description: pesanan TICKETED }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' }, '410': { $ref: '#/components/responses/Error' } }
+  /bookings/{id}/cancel:
+    post:
+      tags: [booking]
+      summary: Batalkan pesanan PENDING, kursi kembali
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: pesanan CANCELLED }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' }, '410': { $ref: '#/components/responses/Error' } }
+  /bookings/{id}/refund-request:
+    post:
+      tags: [booking]
+      summary: Ajukan refund pada TICKETED (100% bila lebih dari 24 jam, 50% bila kurang, ditolak setelah berangkat)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 1, maxLength: 500 } } } } } }
+      responses: { '200': { description: pesanan REFUND_REQUESTED }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /bookings/{id}/ticket:
+    get:
+      tags: [booking]
+      summary: Data e-ticket (TICKETED dan REFUND_REQUESTED saja; paspor dimasking)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: e-ticket }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /auth/register:
+    post:
+      tags: [account]
+      summary: Daftar (email unik tanpa peka huruf besar/kecil, password minimal 8)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, password, name], properties: { email: { type: string, format: email }, password: { type: string, minLength: 8 }, name: { type: string, maxLength: 100 } } } } } }
+      responses: { '201': { description: pengguna, cookie session diberikan }, '400': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /auth/login:
+    post:
+      tags: [account]
+      summary: Masuk (5 percobaan per menit per IP)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [email, password], properties: { email: { type: string }, password: { type: string } } } } } }
+      responses: { '200': { description: pengguna, cookie session diberikan }, '401': { $ref: '#/components/responses/Error' }, '429': { $ref: '#/components/responses/Error' } }
+  /auth/logout:
+    post:
+      tags: [account]
+      summary: Keluar, cookie session dihapus
+      responses: { '204': { description: ok } }
+  /me:
+    get:
+      tags: [account]
+      summary: Profil
+      responses: { '200': { description: pengguna }, '401': { $ref: '#/components/responses/Error' } }
+    patch:
+      tags: [account]
+      summary: Ubah nama, bahasa, atau mata uang
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { name: { type: string }, locale: { type: string, enum: [id, en] }, currency: { type: string } } } } } }
+      responses: { '200': { description: pengguna }, '400': { $ref: '#/components/responses/Error' }, '401': { $ref: '#/components/responses/Error' } }
+  /me/bookings:
+    get:
+      tags: [account]
+      summary: Pesanan milik pengguna, terbaru dulu
+      parameters: [{ $ref: '#/components/parameters/Status' }, { $ref: '#/components/parameters/Page' }, { $ref: '#/components/parameters/PageSize' }]
+      responses: { '200': { description: daftar paginasi }, '401': { $ref: '#/components/responses/Error' } }
+  /admin/bookings:
+    get:
+      tags: [admin]
+      summary: Semua pesanan (filter status, cari PNR atau email, paginasi)
+      parameters:
+        - { $ref: '#/components/parameters/Status' }
+        - { name: q, in: query, schema: { type: string } }
+        - { $ref: '#/components/parameters/Page' }
+        - { $ref: '#/components/parameters/PageSize' }
+      responses: { '200': { description: daftar paginasi }, '401': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' } }
+  /admin/bookings/{id}:
+    get:
+      tags: [admin]
+      summary: Detail pesanan lengkap dengan riwayat status
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: pesanan dan history }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /admin/bookings/{id}/refund/approve:
+    post:
+      tags: [admin]
+      summary: Setujui refund (REFUNDED, kursi semua segmen kembali sekali)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      responses: { '200': { description: pesanan REFUNDED }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /admin/bookings/{id}/refund/reject:
+    post:
+      tags: [admin]
+      summary: Tolak refund (alasan wajib; kembali TICKETED)
+      parameters: [{ $ref: '#/components/parameters/Id' }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [reason], properties: { reason: { type: string, minLength: 1, maxLength: 500 } } } } } }
+      responses: { '200': { description: pesanan TICKETED }, '400': { $ref: '#/components/responses/Error' }, '403': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' }, '409': { $ref: '#/components/responses/Error' } }
+  /qa/reset:
+    post:
+      tags: [qa]
+      summary: Reset data transaksi, kursi, offset jam; naikkan session_epoch. Chaos tidak berubah
+      responses: { '204': { description: ok }, '404': { $ref: '#/components/responses/Error' } }
+  /qa/seed:
+    post:
+      tags: [qa]
+      summary: Reset lalu bangkitkan ulang data referensi dari SEED dan SEED_BASE_DATE
+      responses: { '200': { description: ringkasan seed }, '404': { $ref: '#/components/responses/Error' } }
+  /qa/time/advance:
+    post:
+      tags: [qa]
+      summary: Majukan jam aplikasi (1-10080 menit, hanya maju)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, required: [minutes], properties: { minutes: { type: integer, minimum: 1, maximum: 10080 } } } } } }
+      responses: { '200': { description: offset dan waktu sekarang }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /qa/chaos:
+    get:
+      tags: [qa]
+      summary: Pengaturan chaos
+      responses: { '200': { description: chaos }, '404': { $ref: '#/components/responses/Error' } }
+    put:
+      tags: [qa]
+      summary: Atur chaos (sebagian field)
+      requestBody: { required: true, content: { application/json: { schema: { type: object, properties: { latency_ms: { type: integer, minimum: 0, maximum: 10000 }, error_rate: { type: number, minimum: 0, maximum: 1 }, price_drift_pct: { type: number, minimum: -50, maximum: 100 } } } } } }
+      responses: { '200': { description: chaos lengkap }, '400': { $ref: '#/components/responses/Error' }, '404': { $ref: '#/components/responses/Error' } }
+  /qa/bugs:
+    get:
+      tags: [qa]
+      summary: Jumlah bug aktif (tidak pernah nama)
+      responses: { '200': { description: '{ active_count }' }, '404': { $ref: '#/components/responses/Error' } }
+components:
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string, format: uuid } }
+    Status: { name: status, in: query, schema: { type: string, enum: [PENDING, TICKETED, EXPIRED, CANCELLED, REFUND_REQUESTED, REFUNDED] } }
+    Page: { name: page, in: query, schema: { type: integer, minimum: 1, default: 1 } }
+    PageSize: { name: page_size, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+  responses:
+    Error: { description: error, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  schemas:
+    Error:
+      type: object
+      required: [code, message, details, request_id]
+      properties:
+        code: { type: string, enum: [VALIDATION_FAILED, PASSENGERS_INCOMPLETE, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, PRICE_CHANGED, SOLD_OUT, INVALID_STATE, TOO_MANY_PENDING, REFUND_NOT_ALLOWED, EMAIL_TAKEN, HOLD_EXPIRED, RATE_LIMITED, INTERNAL_ERROR] }
+        message: { type: string }
+        details: { nullable: true }
+        request_id: { type: string }
+    Money: { type: object, required: [amount, currency], properties: { amount: { type: integer }, currency: { type: string } } }
+    Counts: { type: object, required: [adult, child, infant], properties: { adult: { type: integer }, child: { type: integer }, infant: { type: integer } } }
+    Itinerary: { type: object, required: [trip, flight_ids], properties: { trip: { type: string, enum: [outbound, return] }, flight_ids: { type: array, minItems: 1, maxItems: 3, items: { type: string, format: uuid } } } }
+    Search:
+      type: object
+      required: [from, to, date, passengers, cabin, currency]
+      properties:
+        from: { type: string, minLength: 3, maxLength: 3 }
+        to: { type: string, minLength: 3, maxLength: 3 }
+        date: { type: string, format: date }
+        passengers: { $ref: '#/components/schemas/Counts' }
+        cabin: { type: string, enum: [economy, premium, business] }
+        currency: { type: string }
+        leg: { type: string, enum: [outbound, return] }
+        outbound_itinerary: { type: array, items: { type: string, format: uuid } }
+        sort: { type: string, enum: [cheapest, fastest, earliest] }
+        filters: { type: object }
+    Quote:
+      type: object
+      required: [itineraries, passengers, currency]
+      properties:
+        itineraries: { type: array, minItems: 1, maxItems: 2, items: { $ref: '#/components/schemas/Itinerary' } }
+        passengers: { $ref: '#/components/schemas/Counts' }
+        currency: { type: string }
+    CreateBooking:
+      allOf:
+        - { $ref: '#/components/schemas/Quote' }
+        - { type: object, required: [quoted_total], properties: { quoted_total: { $ref: '#/components/schemas/Money' } } }

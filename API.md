@@ -182,7 +182,7 @@ Penjelasan field:
 - `contact`: `{ "email", "phone" }` atau `null` sebelum diisi.
 - `passengers`: kosong sebelum diisi. Setelah diisi, tiap elemen `{ "position", "type", "first_name", "last_name", "dob", "nationality", "passport_masked", "ticket_number" }`. `passport_masked` hanya berisi empat digit terakhir (mis. `"****4567"`), atau `null` untuk rute domestik. Nomor paspor lengkap tidak pernah dikembalikan. `ticket_number` berisi `null` sebelum dibayar.
 - `payment`: `null` sebelum dibayar, lalu `{ "method", "status", "amount", "surcharge_amount", "paid_at", "refund_percent", "refund_amount", "refunded_at" }`. `amount` dan `surcharge_amount` berbentuk `Money`. Field refund bernilai `null` sampai ada pengajuan.
-- `refund`: `null` kecuali ada pengajuan (`REFUND_REQUESTED` atau `REFUNDED`), lalu `{ "reason", "requested_at", "percent", "amount" }`. Setelah refund ditolak, `refund` kembali `null`.
+- `refund`: `null` kecuali ada pengajuan (`REFUND_REQUESTED` atau `REFUNDED`), lalu `{ "reason", "requested_at", "percent", "amount" }`. Setelah refund ditolak, `refund` kembali `null` dan alasan penolakan tampil di `refund_decision_reason` (string, `null` bila tidak ada; dikosongkan lagi oleh pengajuan refund baru).
 - `has_departed`: `true` jika segmen pertama sudah berangkat. Dihitung dari jadwal dan jam sistem, bukan status.
 
 ### Itinerary pada hasil pencarian
@@ -739,7 +739,7 @@ Tanpa body. Hanya untuk `REFUND_REQUESTED`. Status menjadi `REFUNDED`, kursi sem
 { "reason": "Tiket sudah dipakai sebagian" }
 ```
 
-`reason` wajib, 1 sampai 500 karakter. Hanya untuk `REFUND_REQUESTED`. Status kembali `TICKETED` dan semua kolom refund pesanan dan pembayaran dikosongkan (`refund` kembali `null`). Alasan penolakan tersimpan di riwayat status (`history[].reason`) dan `audit_logs`. Respons 200 objek `Booking`.
+`reason` wajib, 1 sampai 500 karakter. Hanya untuk `REFUND_REQUESTED`. Status kembali `TICKETED`, nominal dan persentase refund dikosongkan (`refund` kembali `null`). Alasan penolakan tersimpan di `refund_decision_reason` pesanan (terlihat oleh pembeli), riwayat status (`history[].reason`), dan `audit_logs`. Respons 200 objek `Booking`.
 
 **Error (keduanya):** 400 `VALIDATION_FAILED` (alasan kosong saat menolak), 404, 409 `INVALID_STATE` (status bukan `REFUND_REQUESTED`, mis. keputusan lain sudah berlaku lebih dulu).
 

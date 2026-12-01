@@ -1,6 +1,5 @@
-import { getTranslations } from 'next-intl/server';
+import { redirect } from 'next/navigation';
 
-export default async function Home() {
-  const t = await getTranslations();
-  return <p data-testid="home-placeholder">{t('home')}</p>;
+export default function Home() {
+  redirect('/flights');
 }
