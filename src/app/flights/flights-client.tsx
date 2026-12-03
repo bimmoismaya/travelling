@@ -2,7 +2,8 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useLocale, useTranslations } from 'next-intl';
-import { fmtMoney, fmtDuration, fmtTime, fmtTzName, fmtDay, dayKey } from '@/lib/format';
+import { AirportInput } from './airport-input';
+import { fmtMoney,fmtDuration, fmtTime, fmtTzName, fmtDay, dayKey } from '@/lib/format';
 
 type Money = { amount: number; currency: string };
 type Seg = { flight_id: string; flight_no: string; airline: { iata: string; name: string }; origin: { iata: string; city: string; tz: string }; destination: { iata: string; city: string; tz: string }; depart_at: string; arrive_at: string; cabin: string; baggage_kg: number; seats_left: number | null };
@@ -31,7 +32,6 @@ export function FlightsClient({ currency }: { currency: string }) {
   const returning = !!out;
 
   const [form, setForm] = useState({ from: g('from'), to: g('to'), date: g('date'), ret: g('return'), adult: g('adult', '1'), child: g('child', '0'), infant: g('infant', '0'), cabin: g('cabin', 'economy') });
-  const [airports, setAirports] = useState<{ iata: string; city: string; name: string }[]>([]);
   // Hasil terikat pada query-nya; query berubah = hasil lama dianggap basi (tanpa setState sinkron di effect).
   const [state, setState] = useState<{ key: string; res: Result | null; err: string } | null>(null);
   // Error aksi (quote/pesan) terikat pada query-nya, sama seperti hasil dan quote: query berubah = error lama hilang.
@@ -89,10 +89,6 @@ export function FlightsClient({ currency }: { currency: string }) {
       .catch(() => setOutState({ key: outKey, it: null }));
   }, [outKey, currency]);
 
-  const suggest = (v: string) => {
-    if (v.trim().length < 2) return setAirports([]);
-    fetch(`/api/v1/airports?q=${encodeURIComponent(v)}`).then((r) => r.json()).then((d) => setAirports(d.items ?? []));
-  };
   const push = (patch: Record<string, string>) => {
     const p = new URLSearchParams(q);
     for (const [k, v] of Object.entries(patch)) (v ? p.set(k, v) : p.delete(k));
@@ -168,9 +164,8 @@ export function FlightsClient({ currency }: { currency: string }) {
     <div className="mx-auto max-w-4xl space-y-5">
       <h1>{t('title')}</h1>
       <form onSubmit={submit} className="card grid grid-cols-2 gap-3 p-4 md:grid-cols-4" data-testid="search-form">
-        <datalist id="airport-list">{airports.map((a) => <option key={a.iata} value={`${a.iata} ${a.city}`}>{a.name}</option>)}</datalist>
-        <label>{t('from')}<input data-testid="search-from" list="airport-list" className={`${inp} w-full`} value={form.from} onChange={(e) => { setForm({ ...form, from: e.target.value }); suggest(e.target.value); }} required /></label>
-        <label>{t('to')}<input data-testid="search-to" list="airport-list" className={`${inp} w-full`} value={form.to} onChange={(e) => { setForm({ ...form, to: e.target.value }); suggest(e.target.value); }} required /></label>
+        <label>{t('from')}<AirportInput testId="search-from" value={form.from} onChange={(v) => setForm((f) => ({ ...f, from: v }))} /></label>
+        <label>{t('to')}<AirportInput testId="search-to" value={form.to} onChange={(v) => setForm((f) => ({ ...f, to: v }))} /></label>
         <label>{t('date')}<input data-testid="search-date" type="date" className={`${inp} w-full`} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required /></label>
         <label>{t('returnDate')}<input data-testid="search-return-date" type="date" className={`${inp} w-full`} value={form.ret} onChange={(e) => setForm({ ...form, ret: e.target.value })} /></label>
         {(['adult', 'child', 'infant'] as const).map((k) => (
