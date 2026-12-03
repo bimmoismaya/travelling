@@ -242,3 +242,24 @@ Temuan 32 hal: 5 tinggi, 15 sedang, 12 rendah. Belum ada dokumen yang diubah. Ke
 - [x] Alasan tolak refund disimpan dan ditampilkan ke pembeli, FR-R6 hanya mengosongkan nominal dan persentase
 - [x] `guest_id` diterbitkan middleware di kunjungan pertama **(diputuskan: diterbitkan `POST /bookings` (`ensureGuest`), bukan middleware)**
 - [x] `Origin` kosong diizinkan untuk klien non-browser **(moot: cek Origin tidak diterapkan)**
+
+## Antrean: perapihan UI `/flights` (Impeccable)
+Hasil `/impeccable critique` kedua (21/40). Snapshot ada di `.impeccable/critique/`. Perapihan tampilan saja: `data-testid`, rumus harga, dan aturan PRD tidak diubah. Urutan kerja: `/impeccable clarify`, lalu `/impeccable layout`, lalu `/impeccable polish`. Jalankan `npm run lint`, Vitest, dan Playwright sebelum dicentang.
+
+**Putaran berikutnya (P1, sudah diputuskan)**
+- [x] F1: `fmtDuration` di `src/lib/format.ts` memakai locale ("3h 33m" di EN, "3j 33m" di ID)
+- [x] F2: plural ICU untuk `stops`, `results`, dan `seatsLeft` di `messages/id.json` dan `messages/en.json` (hilangkan "1 stops")
+- [x] F4: ganti label tampil "itinerary" menjadi "pilihan penerbangan" / "flight options" (hanya teks; `results-count` dan ID kode tetap)
+- [x] F6: hasil kosong dan di luar jendela jadi pesan sadar-filter, dengan tombol "Hapus filter" dan tanggal terdekat; sembunyikan hitungan saat total 0 (tombol baru diberi `data-testid` baru)
+- [x] F7: ringkasan penerbangan pergi (jam, rute, harga) di layar pulang, `outbound-chosen` dan `change-outbound` tetap
+
+**Putaran 3 (hasil critique ke-3, 24/40)**
+- [x] F1: error quote/pesan tidak menempel setelah query berubah (`actionState` terikat ke `q`; tes `e2e/search-errors.spec.ts`)
+- [ ] Umpan balik pilih: status pending dan kartu terpilih untuk "Pilih" (F2), nama aksesibel per kartu dan `aria-live` hanya di hitungan (F20). Perintah: `/impeccable harden`
+- [ ] Filter andal: pasangan filter jam terkontrol tanpa nilai tersembunyi (F12), label mata uang pada harga maksimum (F13). Perintah: `/impeccable harden`
+- [ ] Form dan filter ringkas: lipat form jadi baris ringkasan, filter jadi toolbar (F4). Perintah: `/impeccable layout`
+
+**Backlog (belum dijadwalkan)**
+- [ ] P2: F3 satuan transit jam/menit, F5 format tanggal, F8 ringkasan pencarian, F9 catatan biaya dekat harga, F10 chip dan reset filter, F11 skeleton loading, F12 konvensi zona waktu, F14 mata uang pada harga maks, F15 stepper penumpang, F16 validasi bandara dan tanggal, F20 baris kartu lebih rapi, F23 rute contoh di keadaan kosong, F26 kartu terpilih dan masa tahan 15 menit
+- [ ] P3: F13 penanda termurah/tercepat, F17 filter maskapai berupa pilihan, F18 pencarian tersimpan, F19 tombol tutup quote, F21 baris filter, F22 pemulihan error, F24 bantuan harga dan warna banner, F27 sisa kursi, F28 aksesibilitas kecil, F29 judul halaman, F30 nav ponsel
+- [ ] Putaran lalu yang belum disentuh: status pending tombol "Pilih" dan "Pesan sekarang" (klik ganda mengirim dua permintaan)
