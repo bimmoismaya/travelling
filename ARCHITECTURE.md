@@ -133,11 +133,11 @@ Aturan ketergantungan: `app/` memakai `lib/services` dan `components`. `lib/serv
 ### 5.1 Wrapper `withApi`
 Setiap route handler dibungkus `withApi`. Urutan kerjanya:
 1. Ambil atau buat `request_id` (`X-Request-Id` pada respons). Baca `qa_settings` (offset jam, `session_epoch`, chaos, `seed_base_date`) dengan satu kueri dan bentuk `clock` untuk request ini.
-2. Periksa `Origin` pada metode yang mengubah data (tambahan terhadap `SameSite=Lax`).
+2. (Tidak diterapkan) Pemeriksaan `Origin` ditunda: cookie `SameSite=Lax` cukup untuk instance lokal satu orang. Pasang bila sandbox dipublikasikan.
 3. Terapkan chaos (latensi dan error 500 acak), kecuali untuk `/qa/*`, `/auth/*`, dan `/health`.
 4. Terapkan pembatas laju untuk rute yang ditandai (login, pencarian, lookup).
 5. Baca cookie `session` dan `booking_access`. Bandingkan `session_epoch` di tiap cookie dengan nilai di `qa_settings`:
-   - Rute yang **butuh login atau akses pemilik**: epoch beda atau token kedaluwarsa menghasilkan 401 `UNAUTHENTICATED`.
+   - Rute yang **butuh login**: epoch beda atau token kedaluwarsa menghasilkan 401 `UNAUTHENTICATED`. Cookie `booking_access` basi dianggap tidak ada (dihapus lewat `Set-Cookie`), sehingga pesanan menjawab 404.
    - Rute **publik** (termasuk `POST /bookings`, `/flights/*`, `/auth/login`, `/bookings/lookup`): cookie dengan epoch lama **diperlakukan sebagai tidak ada** dan dihapus lewat `Set-Cookie` pada respons. Pengguna dengan cookie basi tetap dapat login dan mencari.
 6. Validasi input dengan Zod.
 7. Jalankan handler. Tangkap `AppError` dan ubah menjadi `{ code, message, details, request_id }` dengan status HTTP dari tabel PRD 14.6. Galat lain menjadi `INTERNAL_ERROR` tanpa membocorkan detail.
@@ -245,7 +245,7 @@ Sapuan aman dijalankan bersamaan dan berulang: tiap pesanan kedaluwarsa tepat se
 ### 8.8 Reset dan seed (QA)
 1. **Reset** (`POST /qa/reset`, `QA_MODE=true`): satu transaksi menghapus data transaksi dan pengguna non-seed, memulihkan pengguna seed, mengembalikan `seats_left` ke `seats_total`, menyetel offset jam ke 0, dan **menaikkan `session_epoch`**. Reset **tidak** membangkitkan ulang data referensi dan **tidak** mengubah pengaturan chaos.
 2. **Seed** (`POST /qa/seed`): menjalankan reset, lalu membangkitkan ulang data referensi (bandara, maskapai, penerbangan, kurs) dari `SEED` dan `SEED_BASE_DATE`, dan menyimpan tanggal acuan di `qa_settings.seed_base_date`.
-3. Semua JWT sesi dan cookie akses lama ditolak (401) pada request berikutnya (publik: diperlakukan tanpa cookie). UI mengarahkan ke login.
+3. Semua JWT sesi lama ditolak (401 di rute yang butuh login) dan cookie akses lama dianggap tidak ada (pesanan: 404) pada request berikutnya (publik: diperlakukan tanpa cookie). UI mengarahkan ke login.
 
 ## 9. Fitur QA (lintas lapisan)
 

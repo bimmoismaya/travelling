@@ -175,3 +175,14 @@ describe('qa guard dan format error', () => {
     expect(body.request_id).toBe(res.headers.get('x-request-id'));
   });
 });
+
+describe('openapi', () => {
+  it('memuat semua endpoint PRD 14.4', async () => {
+    const { parse } = await import('yaml');
+    const { readFileSync } = await import('node:fs');
+    const paths = Object.keys(parse(readFileSync('openapi.yaml', 'utf8')).paths);
+    for (const p of ['/flights/quote', '/bookings/{id}/payment-options', '/bookings/{id}/ticket', '/bookings/lookup', '/auth/login', '/me/bookings',
+      '/admin/bookings/{id}/refund/approve', '/qa/time/advance', '/qa/bugs', '/health']) expect(paths).toContain(p);
+    expect(paths).toHaveLength(27);
+  });
+});

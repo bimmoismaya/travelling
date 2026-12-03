@@ -23,7 +23,7 @@ Salin `.env.example` menjadi `.env` (berkas contoh dibuat saat kode aplikasi dib
 ```
 DATABASE_URL=postgres://flight:flight_local@localhost:5432/flight_sandbox
 JWT_SECRET=ganti-dengan-string-acak-minimal-32-karakter
-QA_MODE=true
+QA_MODE=true   # diaktifkan khusus untuk latihan di instance lokal; nilai default aplikasi dan .env.example adalah false
 SEED=42
 SEED_BASE_DATE=2026-12-01
 DYNAMIC_PRICING=false
@@ -42,7 +42,7 @@ NEXT_PUBLIC_APP_URL=http://localhost:3000
 | `BUGS` | Daftar ID bug sengaja yang aktif, dipisah koma (contoh `double_pay,sort_price_text`). Kosong berarti tidak ada bug. Perubahan butuh restart aplikasi |
 | `NEXT_PUBLIC_APP_URL` | Alamat dasar aplikasi |
 
-Pilih `SEED_BASE_DATE` yang dekat dengan hari pemakaian (mis. awal bulan ini atau hari ini) supaya tanggal pencarian yang wajar jatuh di dalam jendela. Tanggal pencarian harus hari ini atau lebih (tanggal lokal bandara asal), jadi jendela yang seluruhnya sudah lewat tidak berguna.
+`npm run dev` yang mengisi database kosong memakai **tanggal hari itu** sebagai `SEED_BASE_DATE` (nilai di `.env` diabaikan di langkah ini), dan mencetak peringatan bila jadwal seed sudah lebih dari 25 hari dari tanggal acuan. `npm run db:seed` dan `/qa/seed` tetap memakai nilai `.env`, jadi perbarui nilainya sebelum seed ulang. Untuk seed manual, pilih `SEED_BASE_DATE` yang dekat dengan hari pemakaian (mis. awal bulan ini atau hari ini) supaya tanggal pencarian yang wajar jatuh di dalam jendela. Tanggal pencarian harus hari ini atau lebih (tanggal lokal bandara asal), jadi jendela yang seluruhnya sudah lewat tidak berguna.
 
 `.env` tidak boleh di-commit. Hanya `.env.example` (tanpa nilai rahasia) yang masuk repo.
 
@@ -141,7 +141,7 @@ Ada tiga tingkat. Pilih yang paling ringan yang cukup.
 
 | Operasi | Cara | Efek | Kapan dipakai |
 |---|---|---|---|
-| **Reset** (cepat, < 30 dtk) | `POST /api/v1/qa/reset` atau tombol di `/admin/qa` (butuh `QA_MODE=true`, admin) | Hapus data transaksi (pesanan, segmen, penumpang, pembayaran, riwayat, audit log) dan pengguna non-seed. Akun seed dikembalikan ke kondisi awal. `seats_left` kembali ke `seats_total`. Offset jam kembali 0. `session_epoch` naik, sehingga semua sesi dan cookie `booking_access` lama ditolak (perlu login lagi). **Tidak** membangkitkan ulang data referensi. **Tidak** mengubah pengaturan chaos | Awal setiap sesi latihan, atau setelah data kotor |
+| **Reset** (cepat, < 30 dtk) | `POST /api/v1/qa/reset` atau tombol di `/admin/qa` (butuh `QA_MODE=true`, admin) | Hapus data transaksi (pesanan, segmen, penumpang, pembayaran, riwayat, audit log) dan pengguna non-seed. Akun seed dikembalikan ke kondisi awal. `seats_left` kembali ke `seats_total`. Offset jam kembali 0. `session_epoch` naik, sehingga semua sesi dan cookie `booking_access` lama ditolak (perlu login lagi). **Tidak** membangkitkan ulang data referensi. **Tidak** mengubah pengaturan chaos | Awal setiap sesi latihan, atau setelah data kotor. Jangan reset saat uji serentak berjalan: `TRUNCATE` menunggu transaksi lain (maks `lock_timeout` 5 dtk, lalu gagal) |
 | **Seed ulang** | `POST /api/v1/qa/seed` atau `npm run db:seed` | Menjalankan reset lebih dulu, lalu menghapus dan membangkitkan ulang data referensi (bandara, maskapai, penerbangan, kurs) dari `SEED` dan `SEED_BASE_DATE`. Menyimpan tanggal acuan di `qa_settings.seed_base_date` | Mengganti `SEED` atau `SEED_BASE_DATE`, atau jendela jadwal sudah terlalu lama |
 | **Reset total** | Hapus volume lalu ulangi langkah pertama | Database kosong sama sekali | Migrasi gagal di tengah atau skema berubah |
 

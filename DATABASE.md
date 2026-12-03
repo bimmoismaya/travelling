@@ -241,7 +241,7 @@ Catatan tentang `bookings`:
 - `contact_email` dan `contact_phone` boleh kosong saat pesanan dibuat. Pesanan dibuat saat itinerary dipilih, sedangkan kontak diisi bersama data penumpang lewat `PUT /bookings/{id}/passengers`. Keduanya wajib terisi sebelum pembayaran.
 - Tidak ada kolom `version` dan tidak ada `access_token_hash`. Akses guest memakai cookie bertanda tangan `booking_access`, dan konkurensi memakai kunci baris.
 - Komposisi penumpang (`adult_count`, `child_count`, `infant_count`) hanya dijaga di aplikasi. Database sengaja tidak memiliki `CHECK` untuk minimal 1 dewasa, bayi tidak lebih dari dewasa, atau total tidak lebih dari 9, agar pelanggaran aturan itu tidak berubah menjadi kesalahan 500 yang menutupi perilaku yang diuji.
-- `refund_decision_reason` ada sesuai PRD 14.3, tetapi PRD FR-R6 mengosongkan semua kolom refund saat refund ditolak. Alasan penolakan tersimpan di `booking_status_history.reason` dan `audit_logs.diff`. Lihat bagian 10.
+- `refund_decision_reason` menyimpan alasan penolakan refund terakhir dan ditampilkan ke pembeli. Dikosongkan oleh pengajuan refund baru. Alasan juga tersimpan di `booking_status_history.reason` dan `audit_logs.diff`.
 - `UNIQUE (booking_id, flight_id)` pada segmen mencegah penerbangan yang sama muncul dua kali dalam satu pesanan. Aturan "bandara tidak berulang" menjamin hal ini, dan batasan ini hanya pagar kedua.
 
 ### 4.4 Pembayaran, riwayat, audit
@@ -487,11 +487,11 @@ INSERT INTO booking_status_history (...) VALUES (...);
 INSERT INTO audit_logs (actor_id, action, entity, entity_id, diff) VALUES ($admin, 'refund.approve', 'booking', $1, $diff);
 COMMIT;
 
--- Tolak (admin): kembali TICKETED, semua kolom refund dikosongkan
+-- Tolak (admin): kembali TICKETED, kolom refund dikosongkan kecuali alasan penolakan ($2)
 BEGIN;
 SELECT * FROM bookings WHERE id = $1 FOR UPDATE;
 UPDATE bookings
-SET status = 'TICKETED', refund_reason = NULL, refund_requested_at = NULL, refund_decision_reason = NULL
+SET status = 'TICKETED', refund_reason = NULL, refund_requested_at = NULL, refund_decision_reason = $2
 WHERE id = $1 AND status = 'REFUND_REQUESTED' RETURNING id;
 UPDATE payments SET refund_percent = NULL, refund_amount = NULL WHERE booking_id = $1 AND status = 'paid';
 INSERT INTO booking_status_history (booking_id, from_status, to_status, actor_type, actor_id, reason)
@@ -503,6 +503,8 @@ COMMIT;
 Rumus `(total x pct + 50) / 100` adalah pembulatan setengah ke atas pada bilangan bulat.
 
 ### 5.7 Pencarian penerbangan langsung dan transit
+
+> Acuan kueri adalah SYSTEM_DESIGN 4.4. Bagian ini hanya ringkasan rencana indeks dan parameter. Bila berbeda, SYSTEM_DESIGN yang berlaku.
 
 Tanggal pencarian ditafsirkan pada zona waktu bandara asal. Ekspresi zona waktu tidak dapat memakai indeks, jadi kueri lebih dulu menyempitkan `depart_at` dalam rentang dua hari (menutup semua zona waktu), lalu memfilter tanggal lokal. Hasilnya adalah deret id penerbangan per itinerary. Harga, filter, sortir, dan batas 100 hasil diterapkan di aplikasi (harga dihitung di aplikasi, bukan di SQL).
 
@@ -733,7 +735,7 @@ Reset **tidak** membangkitkan ulang data referensi (bandara, maskapai, penerbang
 
 **Seed ulang** (`POST /qa/seed`, target < 120 detik) selalu menjalankan reset lebih dulu agar tidak ada pesanan yang menggantung, lalu menghapus dan membangkitkan ulang seluruh data referensi (`airports`, `airlines`, `flights`, `fx_rates`) dari `db/seed` dengan `SEED` dan `SEED_BASE_DATE` yang berlaku. Terakhir `qa_settings.seed_base_date` diisi dari `SEED_BASE_DATE`. Karena `booking_segments.flight_id` menunjuk ke `flights`, urutan hapus adalah `booking_segments` (lewat reset), lalu `flights`, lalu bandara dan maskapai.
 
-`npm run dev` menjalankan migrasi, dan jika database kosong (tabel `airports` tanpa baris) juga menjalankan seed (PRD bagian 9).
+`npm run dev` menjalankan migrasi, dan jika database kosong (tabel `flights` tanpa baris) juga menjalankan seed (PRD bagian 9).
 
 ## 9. Indeks dan performa
 
@@ -744,7 +746,7 @@ Reset **tidak** membangkitkan ulang data referensi (bandara, maskapai, penerbang
 
 ## 10. Hal yang belum jelas di PRD (diasumsikan di dokumen ini)
 
-- **`refund_decision_reason`.** PRD 14.3 mencantumkan kolom ini, tetapi FR-R6 dan nomor 27 bagian 19 mengosongkan semua kolom refund saat ditolak. Dokumen ini mengosongkannya juga dan menyimpan alasan penolakan di `booking_status_history.reason` dan `audit_logs.diff`. Kolom itu tetap ada tetapi praktis tidak terisi.
+- **`refund_decision_reason`.** Menyimpan alasan penolakan refund terakhir (FR-R6) dan tampil ke pembeli. Pengajuan refund baru mengosongkannya.
 - **`UNIQUE (booking_id, flight_id)`.** Tidak disebut PRD. Ditambahkan sebagai pagar kedua atas aturan "bandara tidak berulang".
 - **Penyimpanan nomor paspor.** PRD menyebut paspor tidak dienkripsi dan dimasking. `passport_number` disimpan teks biasa dan `passport_last4` adalah kolom hasil (generated).
 - **`total_usd_cents`.** Tidak ada kolom terpisah. Total USD ada di `price_breakdown.total_usd`.

@@ -59,3 +59,16 @@ export async function getSession(req: Request, required = false): Promise<{ sess
     return { session: null, clear: true };
   }
 }
+
+/** Endpoint /admin/*: 401 belum login, 403 bukan admin. */
+export async function requireAdmin(req: Request): Promise<Session> {
+  const { session } = await getSession(req, true);
+  if (session!.role !== 'admin') throw new AppError('FORBIDDEN', 'Hanya admin');
+  return session!;
+}
+
+/** Bahasa dan mata uang profil menjadi cookie tampilan (FR-C1). Cookie ini bukan rahasia. */
+export function prefCookies(u: { locale: string; currency: string }): string[] {
+  const a = 'Path=/; SameSite=Lax; Max-Age=31536000';
+  return [`locale=${u.locale}; ${a}`, `currency=${u.currency}; ${a}`];
+}
