@@ -112,4 +112,4 @@ Contoh: total sebelum biaya metode USD 200,00. Kartu: biaya USD 5,80, total baya
 Baca [AGENTS.md](AGENTS.md). Kerjakan sesuai [TODO.md](TODO.md), rujuk FR-* dan AC-* di PRD, dan centang item yang selesai. Jangan menambah fitur di luar PRD tanpa konfirmasi.
 
 ## Lisensi
-Belum ditentukan.
+[MIT](LICENSE) © 2026 bimmoismaya.
