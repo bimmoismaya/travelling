@@ -162,7 +162,11 @@
     "next": "Next",
     "all": "All statuses",
     "open": "Open",
-    "sessionExpired": "Your session has expired. Please log in again."
+    "sessionExpired": "Your session has expired. Please log in again.",
+    "demoAccounts": "Practice site — demo accounts (click to autofill):",
+    "demoUser": "User: user@test.local",
+    "demoAdmin": "Admin: admin@test.local",
+    "demoPassword": "Password for both: Test1234!"
   },
   "ticket": {
     "title": "E-ticket",

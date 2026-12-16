@@ -91,5 +91,17 @@ Situs ini hanya untuk latihan testing. Tidak ada uang, tiket, atau data pelangga
 | Variabel `BUGS` | Mengaktifkan kerentanan dan bug konkurensi sengaja | Hanya lewat env, default kosong, tidak tampil di UI. Penguji yang membaca env atau kode tetap dapat mengetahuinya |
 | `GET /qa/bugs` | Menampilkan informasi bug | Hanya `{ "active_count": n }` |
 
+## 7a. Kredensial demo ditampilkan sengaja di UI (keputusan sadar, bukan temuan)
+Setelah audit keamanan Desember 2026 menemukan akun seed (`admin@test.local`/
+`user@test.local`, password `Test1234!`) masih aktif di deployment publik dan
+kredensialnya sudah terbaca di dokumen ini, keputusan proyek: **daripada
+menyembunyikan kredensial yang memang untuk latihan QA, tampilkan secara
+terbuka di halaman login** (tombol "klik untuk isi otomatis"). Ini konsisten
+dengan sifat situs (latihan, bukan produksi nyata, tidak ada data pengguna
+asli). Implikasinya: akun `admin@test.local` TIDAK BOLEH pernah diberi akses
+ke kemampuan merusak data pengguna lain di luar lingkup QA (lihat §2 dan §7
+soal `QA_MODE` yang tetap wajib `false` di deployment publik) — transparansi
+kredensial ini hanya aman selama `QA_MODE=false` tetap terjaga.
+
 ## 8. Di luar cakupan keamanan MVP
 Reset password, verifikasi email, kunci akun, klaim pesanan guest ke akun, enkripsi data paspor, kepatuhan PCI, GDPR, atau regulasi penerbangan asli. Tidak relevan karena tidak ada data atau transaksi nyata.

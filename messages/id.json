@@ -162,7 +162,11 @@
     "next": "Berikutnya",
     "all": "Semua status",
     "open": "Buka",
-    "sessionExpired": "Sesi Anda sudah habis. Silakan masuk lagi."
+    "sessionExpired": "Sesi Anda sudah habis. Silakan masuk lagi.",
+    "demoAccounts": "Situs latihan — akun demo (klik untuk isi otomatis):",
+    "demoUser": "User: user@test.local",
+    "demoAdmin": "Admin: admin@test.local",
+    "demoPassword": "Password untuk keduanya: Test1234!"
   },
   "ticket": {
     "title": "E-ticket",

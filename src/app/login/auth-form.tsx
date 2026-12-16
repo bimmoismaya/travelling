@@ -27,10 +27,21 @@ export function AuthForm({ mode }: { mode: 'login' | 'register' }) {
   }
 
   const set = (k: 'email' | 'password' | 'name') => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
+  const fillDemo = (email: string) => setF({ ...f, email, password: 'Test1234!' });
   return (
     <form onSubmit={submit} className="card mx-auto flex max-w-sm flex-col gap-3 p-6" data-testid={`${mode}-form`}>
       {sp.get('expired') && <p role="status" data-testid="session-expired" className="rounded-ctl bg-[var(--warn-bg)] p-3 text-[var(--warn-ink)]">{t('account.sessionExpired')}</p>}
       <h1>{t(`account.${mode}`)}</h1>
+      {mode === 'login' && (
+        <div className="rounded-ctl bg-sunken p-3 text-sm" data-testid="demo-accounts">
+          <p className="text-muted">{t('account.demoAccounts')}</p>
+          <div className="mt-1 flex flex-wrap gap-2">
+            <button type="button" className="underline" data-testid="demo-fill-user" onClick={() => fillDemo('user@test.local')}>{t('account.demoUser')}</button>
+            <button type="button" className="underline" data-testid="demo-fill-admin" onClick={() => fillDemo('admin@test.local')}>{t('account.demoAdmin')}</button>
+          </div>
+          <p className="text-muted mt-1">{t('account.demoPassword')}</p>
+        </div>
+      )}
       {mode === 'register' && (
         <label>{t('account.name')} <input required maxLength={100} data-testid="auth-name" value={f.name} onChange={set('name')} /></label>
       )}
