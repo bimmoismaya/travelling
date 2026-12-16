@@ -16,3 +16,4 @@ jobs:
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SEED: "42"
+          JWT_SECRET: "unused-in-this-script-but-required-by-env-schema"
