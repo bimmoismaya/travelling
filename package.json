@@ -15,6 +15,7 @@
     "format": "prettier --write .",
     "db:migrate": "tsx scripts/migrate.ts",
     "db:seed": "tsx scripts/seed.ts",
+    "db:refresh-schedule": "tsx scripts/refresh-schedule.ts",
     "test": "vitest run",
     "test:e2e": "playwright test"
   },

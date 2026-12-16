@@ -102,6 +102,7 @@
     "departTo": "to",
     "results": "{n, plural, one {# flight option} other {# flight options}}",
     "empty": "No flights for this search",
+    "noTicketsForDate": "The tickets you're looking for don't exist / are no longer available for that date. Try searching today or a later date.",
     "emptyFiltered": "No flights match your filters.",
     "clearFilters": "Clear filters",
     "windowUseDate": "Search {date}",

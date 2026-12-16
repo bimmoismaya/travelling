@@ -102,6 +102,7 @@
     "departTo": "sampai jam",
     "results": "{n} pilihan penerbangan",
     "empty": "Tidak ada penerbangan untuk pencarian ini",
+    "noTicketsForDate": "Tiket yang Anda cari tidak ada / sudah habis untuk tanggal tersebut. Coba cari tanggal hari ini atau setelahnya.",
     "emptyFiltered": "Tidak ada penerbangan yang cocok dengan filter Anda.",
     "clearFilters": "Hapus filter",
     "windowUseDate": "Cari tanggal {date}",

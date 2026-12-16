@@ -75,7 +75,10 @@ export function FlightsClient({ currency }: { currency: string }) {
       from: ret ? p.get('to') : p.get('from'), to: ret ? p.get('from') : p.get('to'), date: ret ? p.get('return') : p.get('date'),
       passengers: { adult: num('adult') || 1, child: num('child'), infant: num('infant') }, cabin: p.get('cabin') ?? 'economy', currency,
       leg: ret ? 'return' : 'outbound', ...(ret ? { outbound_itinerary: p.get('out')!.split(',') } : {}), filters, sort: p.get('sort') ?? 'cheapest',
-    }).then((r) => setState({ key: q, res: r, err: '' })).catch((e) => setState({ key: q, res: null, err: te(e.code ?? 'INTERNAL_ERROR') }));
+    }).then((r) => setState({ key: q, res: r, err: '' })).catch((e) => {
+      const msg = e.code === 'VALIDATION_FAILED' && e.details?.reason === 'date_in_past' ? t('noTicketsForDate') : te(e.code ?? 'INTERNAL_ERROR');
+      setState({ key: q, res: null, err: msg });
+    });
   }, [q, hasSearch, currency, te]);
 
   // Layar pulang: ambil lagi itinerary pergi yang dipilih supaya ringkasannya bisa ditampilkan.
